@@ -3,6 +3,6 @@
 
     <background android:drawable="@color/friday_icon_background" />
 
-    <foreground android:drawable="@drawable/friday_icon" />
+    <foreground android:drawable="@drawable/file_000000000904920e8073402494156f96" />
 
 </adaptive-icon>
