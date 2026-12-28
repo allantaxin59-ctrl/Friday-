@@ -13,9 +13,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,39 +26,53 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.ai.FridayAiEngine
 import kotlinx.coroutines.launch
 import java.util.Locale
-import com.example.ai.FridayAiEngine
+
+private val Background = Color(0xFF030916)
+private val Panel = Color(0xFF0B172B)
+private val PanelBlue = Color(0xFF102344)
+private val Cyan = Color(0xFF00DFFF)
+private val Blue = Color(0xFF167BFF)
+private val Muted = Color(0xFF91A9C5)
+private val White = Color(0xFFEAF4FF)
 
 class MainActivity : ComponentActivity() {
 
     private var speaker: TextToSpeech? = null
+    private var ttsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         speaker = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
                 speaker?.language = Locale.getDefault()
             }
         }
 
         setContent {
-            FridayScreen()
+            FridayScreen(
+                speak = { text, speed, pitch ->
+                    if (ttsReady) {
+                        speaker?.setSpeechRate(speed)
+                        speaker?.setPitch(pitch)
+                        speaker?.speak(
+                            text,
+                            TextToSpeech.QUEUE_FLUSH,
+                            null,
+                            "FRIDAY_REPLY"
+                        )
+                    }
+                }
+            )
         }
-    }
-
-    fun speak(text: String, speed: Float) {
-        speaker?.setSpeechRate(speed)
-        speaker?.speak(
-            text,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "FRIDAY_REPLY"
-        )
     }
 
     override fun onDestroy() {
@@ -72,37 +89,49 @@ data class FridayMessage(
 )
 
 @Composable
-fun FridayScreen() {
-
+fun FridayScreen(
+    speak: (String, Float, Float) -> Unit
+) {
     val context = LocalContext.current
-    val activity = context as? MainActivity
-
-    var input by remember { mutableStateOf("") }
-    var isSending by remember { mutableStateOf(false) }
-    var settingsOpen by remember { mutableStateOf(false) }
-    var voiceEnabled by remember { mutableStateOf(true) }
-    var speechSpeed by remember { mutableFloatStateOf(1.0f) }
-
     val scope = rememberCoroutineScope()
     val ai = remember { FridayAiEngine() }
+
+    var currentTab by remember { mutableStateOf("FRIDAY") }
+    var input by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+
+    var voiceEnabled by remember { mutableStateOf(true) }
+    var speechRate by remember { mutableFloatStateOf(1.19f) }
+    var voicePitch by remember { mutableFloatStateOf(0.95f) }
+    var personality by remember { mutableStateOf("Classic FRIDAY") }
+    var address by remember { mutableStateOf("Sir") }
+    var showHistory by remember { mutableStateOf(false) }
+
+    var taskInput by remember { mutableStateOf("") }
+    var memoryInput by remember { mutableStateOf("") }
+
+    val tasks = remember { mutableStateListOf<String>() }
+    val memories = remember { mutableStateListOf<String>() }
+    val completedTasks = remember { mutableStateListOf<String>() }
 
     val messages = remember {
         mutableStateListOf(
             FridayMessage(
-                "Hello. I'm FRIDAY. How can I assist you?",
+                "Good day. I am FRIDAY. All systems are ready. How may I assist you?",
                 false
             )
         )
     }
 
+    val chatState = rememberLazyListState()
+
     fun sendMessage(message: String) {
         val question = message.trim()
-
-        if (question.isBlank() || isSending) return
+        if (question.isBlank() || sending) return
 
         input = ""
         messages.add(FridayMessage(question, true))
-        isSending = true
+        sending = true
 
         scope.launch {
             try {
@@ -110,17 +139,17 @@ fun FridayScreen() {
                 messages.add(FridayMessage(answer, false))
 
                 if (voiceEnabled) {
-                    activity?.speak(answer, speechSpeed)
+                    speak(answer, speechRate, voicePitch)
                 }
             } catch (e: Exception) {
                 messages.add(
                     FridayMessage(
-                        "FRIDAY connection error: ${e.message ?: "Please try again."}",
+                        "Connection error: ${e.message ?: "Please try again."}",
                         false
                     )
                 )
             } finally {
-                isSending = false
+                sending = false
             }
         }
     }
@@ -129,16 +158,14 @@ fun FridayScreen() {
         rememberLauncherForActivityResult(
             ActivityResultContracts.StartActivityForResult()
         ) { result ->
-
             if (result.resultCode == Activity.RESULT_OK) {
-                val spokenText = result.data
+                val spoken = result.data
                     ?.getStringArrayListExtra(
                         RecognizerIntent.EXTRA_RESULTS
-                    )
-                    ?.firstOrNull()
+                    )?.firstOrNull()
 
-                if (!spokenText.isNullOrBlank()) {
-                    sendMessage(spokenText)
+                if (!spoken.isNullOrBlank()) {
+                    sendMessage(spoken)
                 }
             }
         }
@@ -147,7 +174,6 @@ fun FridayScreen() {
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { granted ->
-
             if (granted) {
                 val intent = Intent(
                     RecognizerIntent.ACTION_RECOGNIZE_SPEECH
@@ -165,13 +191,12 @@ fun FridayScreen() {
                         "Speak to FRIDAY"
                     )
                 }
-
                 try {
                     speechLauncher.launch(intent)
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     messages.add(
                         FridayMessage(
-                            "Speech recognition is unavailable on this phone.",
+                            "Speech recognition is unavailable.",
                             false
                         )
                     )
@@ -179,262 +204,326 @@ fun FridayScreen() {
             } else {
                 messages.add(
                     FridayMessage(
-                        "Microphone permission is needed for voice input.",
+                        "Microphone permission is required.",
                         false
                     )
                 )
             }
         }
 
-    fun startListening() {
-        val intent = Intent(
-            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
-        ).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE,
-                Locale.getDefault()
-            )
-            putExtra(
-                RecognizerIntent.EXTRA_PROMPT,
-                "Speak to FRIDAY"
+    fun listen() {
+        if (
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            val intent = Intent(
+                RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+            ).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE,
+                    Locale.getDefault()
+                )
+                putExtra(
+                    RecognizerIntent.EXTRA_PROMPT,
+                    "Speak to FRIDAY"
+                )
+            }
+
+            try {
+                speechLauncher.launch(intent)
+            } catch (_: Exception) {
+                messages.add(
+                    FridayMessage(
+                        "Speech recognition is unavailable.",
+                        false
+                    )
+                )
+            }
+        } else {
+            permissionLauncher.launch(
+                Manifest.permission.RECORD_AUDIO
             )
         }
+    }
 
-        try {
-            speechLauncher.launch(intent)
-        } catch (e: Exception) {
-            messages.add(
-                FridayMessage(
-                    "Speech recognition is unavailable.",
-                    false
-                )
-            )
+    LaunchedEffect(messages.size, currentTab) {
+        if (currentTab == "FRIDAY" && messages.isNotEmpty()) {
+            chatState.animateScrollToItem(messages.size - 1)
         }
     }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Color(0xFF00D9FF),
-            background = Color(0xFF07111F),
-            surface = Color(0xFF101E30)
+            primary = Cyan,
+            secondary = Blue,
+            background = Background,
+            surface = Panel
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF07111F))
-                .padding(16.dp)
+                .background(Background)
+                .imePadding()
         ) {
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "✦ FRIDAY",
-                        color = Color(0xFF00D9FF),
-                        fontSize = 30.sp
-                    )
-                    Text(
-                        "PERSONAL AI ASSISTANT",
-                        color = Color.LightGray,
-                        fontSize = 11.sp
-                    )
-                }
+            // MAIN SCREEN CONTENT
 
-                Button(
-                    onClick = {
-                        settingsOpen = !settingsOpen
-                    }
-                ) {
-                    Text(if (settingsOpen) "← Back" else "⚙ Settings")
-                }
-            }
+            when (currentTab) {
 
-            Spacer(Modifier.height(20.dp))
+                "FRIDAY" -> {
 
-            if (settingsOpen) {
+                    // FRIDAY HEADER
 
-                Text(
-                    "FRIDAY SETTINGS",
-                    color = Color(0xFF00D9FF),
-                    fontSize = 23.sp
-                )
-
-                Spacer(Modifier.height(22.dp))
-
-                Surface(
-                    color = Color(0xFF13263B),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = 17.dp,
+                                end = 17.dp,
+                                top = 16.dp,
+                                bottom = 12.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "VOICE RESPONSE",
-                            color = Color.White,
-                            fontSize = 17.sp
-                        )
-
-                        Spacer(Modifier.height(8.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                        Box(
+                            modifier = Modifier
+                                .size(65.dp)
+                                .border(
+                                    2.dp,
+                                    Cyan,
+                                    CircleShape
+                                )
+                                .background(
+                                    Panel,
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "FRIDAY speaks replies",
-                                color = Color.LightGray,
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            Switch(
-                                checked = voiceEnabled,
-                                onCheckedChange = {
-                                    voiceEnabled = it
-                                }
+                                "✦",
+                                color = Cyan,
+                                fontSize = 35.sp
                             )
                         }
 
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.width(13.dp))
 
-                        Text(
-                            "SPEAKING SPEED",
-                            color = Color.White,
-                            fontSize = 17.sp
-                        )
-
-                        Text(
-                            String.format(
-                                Locale.US,
-                                "%.1fx",
-                                speechSpeed
-                            ),
-                            color = Color(0xFF00D9FF),
-                            fontSize = 20.sp
-                        )
-
-                        Slider(
-                            value = speechSpeed,
-                            onValueChange = {
-                                speechSpeed = it
-                            },
-                            valueRange = 0.5f..2.0f
-                        )
-
-                        Text(
-                            "Slow                         Normal                         Fast",
-                            color = Color.LightGray,
-                            fontSize = 10.sp
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                Text(
-                    "More FRIDAY controls coming soon.",
-                    color = Color.Gray
-                )
-
-            } else {
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(messages) { message ->
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement =
-                                if (message.isUser)
-                                    Arrangement.End
-                                else
-                                    Arrangement.Start
+                        Column(
+                            modifier = Modifier.weight(1f)
                         ) {
+                            Text(
+                                "F.R.I.D.A.Y.",
+                                color = Cyan,
+                                fontSize = 23.sp,
+                                letterSpacing = 3.sp,
+                                fontWeight = FontWeight.Light
+                            )
+
+                            Spacer(Modifier.height(5.dp))
+
                             Surface(
-                                color =
-                                    if (message.isUser)
-                                        Color(0xFF075B78)
-                                    else
-                                        Color(0xFF172B42),
-                                shape = RoundedCornerShape(16.dp)
+                                shape = RoundedCornerShape(30.dp),
+                                color = PanelBlue,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    Cyan.copy(alpha = 0.7f)
+                                )
                             ) {
                                 Text(
-                                    message.text,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(14.dp)
+                                    if (sending)
+                                        "●  PROCESSING RESPONSE"
+                                    else
+                                        "●  SYSTEMS NOMINAL",
+                                    color = Cyan,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 1.4.sp,
+                                    modifier = Modifier.padding(
+                                        horizontal = 12.dp,
+                                        vertical = 7.dp
+                                    )
                                 )
                             }
                         }
+
+                        TextButton(
+                            onClick = {
+                                messages.clear()
+                                messages.add(
+                                    FridayMessage(
+                                        "New conversation initiated. How can I help?",
+                                        false
+                                    )
+                                )
+                            }
+                        ) {
+                            Text(
+                                "＋",
+                                color = White,
+                                fontSize = 29.sp
+                            )
+                        }
+
+                        TextButton(
+                            onClick = { showHistory = true }
+                        ) {
+                            Text(
+                                "◷",
+                                color = White,
+                                fontSize = 27.sp
+                            )
+                        }
                     }
-                }
 
-                if (isSending) {
-                    Text(
-                        "FRIDAY is thinking...",
-                        color = Color(0xFF00D9FF)
-                    )
-                }
+                    // CHAT AREA
 
-                Spacer(Modifier.height(8.dp))
+                    LazyColumn(
+                        state = chatState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(13.dp),
+                        contentPadding = PaddingValues(
+                            top = 12.dp,
+                            bottom = 16.dp
+                        )
+                    ) {
+                        items(messages) { message ->
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = {
-                            Text("Message FRIDAY...")
-                        },
-                        singleLine = true,
-                        enabled = !isSending
-                    )
-
-                    Spacer(Modifier.width(6.dp))
-
-                    Button(
-                        enabled = !isSending,
-                        onClick = {
-                            if (
-                                ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.RECORD_AUDIO
-                                ) == PackageManager.PERMISSION_GRANTED
-                            ) {
-                                startListening()
+                            if (message.isUser) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.End
+                                ) {
+                                    Surface(
+                                        color = Color(0xFF10284D),
+                                        shape = RoundedCornerShape(
+                                            topStart = 24.dp,
+                                            topEnd = 24.dp,
+                                            bottomStart = 24.dp,
+                                            bottomEnd = 5.dp
+                                        ),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.3.dp,
+                                            Blue
+                                        )
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(17.dp)
+                                        ) {
+                                            Text(
+                                                "YOU",
+                                                color = Muted,
+                                                fontSize = 10.sp,
+                                                letterSpacing = 2.sp
+                                            )
+                                            Spacer(Modifier.height(7.dp))
+                                            Text(
+                                                message.text,
+                                                color = White,
+                                                fontSize = 17.sp
+                                            )
+                                        }
+                                    }
+                                }
                             } else {
-                                permissionLauncher.launch(
-                                    Manifest.permission.RECORD_AUDIO
+                                Surface(
+                                    color = Panel,
+                                    shape = RoundedCornerShape(
+                                        topStart = 24.dp,
+                                        topEnd = 24.dp,
+                                        bottomStart = 5.dp,
+                                        bottomEnd = 24.dp
+                                    ),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        Cyan.copy(alpha = 0.65f)
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(17.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "F.R.I.D.A.Y.",
+                                                color = Cyan,
+                                                fontSize = 12.sp,
+                                                letterSpacing = 3.sp,
+                                                modifier = Modifier.weight(1f)
+                                            )
+
+                                            TextButton(
+                                                onClick = {
+                                                    if (voiceEnabled) {
+                                                        speak(
+                                                            message.text,
+                                                            speechRate,
+                                                            voicePitch
+                                                        )
+                                                    }
+                                                }
+                                            ) {
+                                                Text(
+                                                    "◖))",
+                                                    color = Cyan,
+                                                    fontSize = 18.sp
+                                                )
+                                            }
+                                        }
+
+                                        Text(
+                                            message.text,
+                                            color = White,
+                                            fontSize = 17.sp,
+                                            lineHeight = 25.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (sending) {
+                            item {
+                                Text(
+                                    "FRIDAY is synthesizing a response...",
+                                    color = Cyan,
+                                    fontSize = 12.sp
                                 )
                             }
                         }
-                    ) {
-                        Text("🎙")
                     }
 
-                    Spacer(Modifier.width(4.dp))
+                    // MESSAGE COMPOSER
 
-                    Button(
-                        enabled = input.isNotBlank() && !isSending,
-                        onClick = {
-                            sendMessage(input)
-                        }
+                    Surface(
+                        color = Panel,
+                        shape = RoundedCornerShape(28.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            Blue.copy(alpha = 0.55f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 13.dp, vertical = 9.dp)
                     ) {
-                        Text("➤")
-                    }
-                }
-            }
-        }
-    }
-}
+                        Row(
+                            modifier = Modifier.padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = { listen() },
+                                shape = CircleShape,
+     
