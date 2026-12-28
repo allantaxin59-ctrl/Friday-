@@ -1,0 +1,54 @@
+
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer cyan ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#00DFFF"
+        android:strokeWidth="3"
+        android:pathData="M54,8 A46,46 0,1 1,53.9 8" />
+
+    <!-- Inner blue ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#087BFF"
+        android:strokeWidth="2"
+        android:pathData="M54,19 A35,35 0,1 1,53.9 19" />
+
+    <!-- Four-point central star -->
+    <path
+        android:fillColor="#00E5FF"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.8"
+        android:pathData="M54,29
+            L61,47
+            L79,54
+            L61,61
+            L54,79
+            L47,61
+            L29,54
+            L47,47 Z" />
+
+    <!-- Side technology accents -->
+    <path
+        android:fillColor="#168CFF"
+        android:pathData="M15,42 L25,47 L20,54 L11,54 Z" />
+
+    <path
+        android:fillColor="#168CFF"
+        android:pathData="M93,42 L83,47 L88,54 L97,54 Z" />
+
+    <!-- Top and bottom accents -->
+    <path
+        android:fillColor="#00DFFF"
+        android:pathData="M50,11 L54,5 L58,11 L54,18 Z" />
+
+    <path
+        android:fillColor="#00DFFF"
+        android:pathData="M50,97 L54,103 L58,97 L54,90 Z" />
+
+</vector>
