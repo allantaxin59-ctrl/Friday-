@@ -26,9 +26,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.example.ai.FridayAiEngine
 import kotlinx.coroutines.launch
 import java.util.Locale
+import com.example.ai.FridayAiEngine
 
 class MainActivity : ComponentActivity() {
 
@@ -48,7 +48,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun speak(text: String) {
+    fun speak(text: String, speed: Float) {
+        speaker?.setSpeechRate(speed)
         speaker?.speak(
             text,
             TextToSpeech.QUEUE_FLUSH,
@@ -78,6 +79,9 @@ fun FridayScreen() {
 
     var input by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var voiceEnabled by remember { mutableStateOf(true) }
+    var speechSpeed by remember { mutableFloatStateOf(1.0f) }
 
     val scope = rememberCoroutineScope()
     val ai = remember { FridayAiEngine() }
@@ -104,10 +108,17 @@ fun FridayScreen() {
             try {
                 val answer = ai.sendMessage(question)
                 messages.add(FridayMessage(answer, false))
-                activity?.speak(answer)
+
+                if (voiceEnabled) {
+                    activity?.speak(answer, speechSpeed)
+                }
             } catch (e: Exception) {
-                val error = "FRIDAY connection error: ${e.message ?: "Please try again."}"
-                messages.add(FridayMessage(error, false))
+                messages.add(
+                    FridayMessage(
+                        "FRIDAY connection error: ${e.message ?: "Please try again."}",
+                        false
+                    )
+                )
             } finally {
                 isSending = false
             }
@@ -175,6 +186,36 @@ fun FridayScreen() {
             }
         }
 
+    fun startListening() {
+        val intent = Intent(
+            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+        ).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE,
+                Locale.getDefault()
+            )
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                "Speak to FRIDAY"
+            )
+        }
+
+        try {
+            speechLauncher.launch(intent)
+        } catch (e: Exception) {
+            messages.add(
+                FridayMessage(
+                    "Speech recognition is unavailable.",
+                    false
+                )
+            )
+        }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Color(0xFF00D9FF),
@@ -189,133 +230,209 @@ fun FridayScreen() {
                 .padding(16.dp)
         ) {
 
-            Text(
-                "✦  FRIDAY",
-                color = Color(0xFF00D9FF),
-                fontSize = 30.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "✦ FRIDAY",
+                        color = Color(0xFF00D9FF),
+                        fontSize = 30.sp
+                    )
+                    Text(
+                        "PERSONAL AI ASSISTANT",
+                        color = Color.LightGray,
+                        fontSize = 11.sp
+                    )
+                }
 
-            Text(
-                "PERSONAL AI ASSISTANT",
-                color = Color.LightGray,
-                fontSize = 11.sp
-            )
+                Button(
+                    onClick = {
+                        settingsOpen = !settingsOpen
+                    }
+                ) {
+                    Text(if (settingsOpen) "← Back" else "⚙ Settings")
+                }
+            }
 
             Spacer(Modifier.height(20.dp))
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(messages) { message ->
+            if (settingsOpen) {
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement =
-                            if (message.isUser)
-                                Arrangement.End
-                            else
-                                Arrangement.Start
+                Text(
+                    "FRIDAY SETTINGS",
+                    color = Color(0xFF00D9FF),
+                    fontSize = 23.sp
+                )
+
+                Spacer(Modifier.height(22.dp))
+
+                Surface(
+                    color = Color(0xFF13263B),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp)
                     ) {
-                        Surface(
-                            color =
-                                if (message.isUser)
-                                    Color(0xFF075B78)
-                                else
-                                    Color(0xFF172B42),
-                            shape = RoundedCornerShape(16.dp)
+                        Text(
+                            "VOICE RESPONSE",
+                            color = Color.White,
+                            fontSize = 17.sp
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                message.text,
-                                color = Color.White,
-                                modifier = Modifier.padding(14.dp)
+                                "FRIDAY speaks replies",
+                                color = Color.LightGray,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            Switch(
+                                checked = voiceEnabled,
+                                onCheckedChange = {
+                                    voiceEnabled = it
+                                }
                             )
                         }
+
+                        Spacer(Modifier.height(18.dp))
+
+                        Text(
+                            "SPEAKING SPEED",
+                            color = Color.White,
+                            fontSize = 17.sp
+                        )
+
+                        Text(
+                            String.format(
+                                Locale.US,
+                                "%.1fx",
+                                speechSpeed
+                            ),
+                            color = Color(0xFF00D9FF),
+                            fontSize = 20.sp
+                        )
+
+                        Slider(
+                            value = speechSpeed,
+                            onValueChange = {
+                                speechSpeed = it
+                            },
+                            valueRange = 0.5f..2.0f
+                        )
+
+                        Text(
+                            "Slow                         Normal                         Fast",
+                            color = Color.LightGray,
+                            fontSize = 10.sp
+                        )
                     }
                 }
-            }
 
-            if (isSending) {
+                Spacer(Modifier.height(18.dp))
+
                 Text(
-                    "FRIDAY is thinking...",
-                    color = Color(0xFF00D9FF)
+                    "More FRIDAY controls coming soon.",
+                    color = Color.Gray
                 )
-            }
 
-            Spacer(Modifier.height(8.dp))
+            } else {
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
+                LazyColumn(
                     modifier = Modifier.weight(1f),
-                    placeholder = {
-                        Text("Message FRIDAY...")
-                    },
-                    singleLine = true,
-                    enabled = !isSending
-                )
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(messages) { message ->
 
-                Spacer(Modifier.width(6.dp))
-
-                Button(
-                    enabled = !isSending,
-                    onClick = {
-                        if (
-                            ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.RECORD_AUDIO
-                            ) == PackageManager.PERMISSION_GRANTED
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement =
+                                if (message.isUser)
+                                    Arrangement.End
+                                else
+                                    Arrangement.Start
                         ) {
-                            val intent = Intent(
-                                RecognizerIntent.ACTION_RECOGNIZE_SPEECH
-                            ).apply {
-                                putExtra(
-                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                                )
-                                putExtra(
-                                    RecognizerIntent.EXTRA_LANGUAGE,
-                                    Locale.getDefault()
-                                )
-                                putExtra(
-                                    RecognizerIntent.EXTRA_PROMPT,
-                                    "Speak to FRIDAY"
+                            Surface(
+                                color =
+                                    if (message.isUser)
+                                        Color(0xFF075B78)
+                                    else
+                                        Color(0xFF172B42),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text(
+                                    message.text,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(14.dp)
                                 )
                             }
-
-                            try {
-                                speechLauncher.launch(intent)
-                            } catch (e: Exception) {
-                                messages.add(
-                                    FridayMessage(
-                                        "Speech recognition is unavailable.",
-                                        false
-                                    )
-                                )
-                            }
-                        } else {
-                            permissionLauncher.launch(
-                                Manifest.permission.RECORD_AUDIO
-                            )
                         }
                     }
-                ) {
-                    Text("🎙")
                 }
 
-                Spacer(Modifier.width(4.dp))
+                if (isSending) {
+                    Text(
+                        "FRIDAY is thinking...",
+                        color = Color(0xFF00D9FF)
+                    )
+                }
 
-                Button(
-                    enabled = input.isNotBlank() && !isSending,
-                    onClick = {
-                        sendMessage(input)
-                    }
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("➤")
+
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = {
+                            Text("Message FRIDAY...")
+                        },
+                        singleLine = true,
+                        enabled = !isSending
+                    )
+
+                    Spacer(Modifier.width(6.dp))
+
+                    Button(
+                        enabled = !isSending,
+                        onClick = {
+                            if (
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                            ) {
+                                startListening()
+                            } else {
+                                permissionLauncher.launch(
+                                    Manifest.permission.RECORD_AUDIO
+                                )
+                            }
+                        }
+                    ) {
+                        Text("🎙")
+                    }
+
+                    Spacer(Modifier.width(4.dp))
+
+                    Button(
+                        enabled = input.isNotBlank() && !isSending,
+                        onClick = {
+                            sendMessage(input)
+                        }
+                    ) {
+                        Text("➤")
+                    }
                 }
             }
         }
