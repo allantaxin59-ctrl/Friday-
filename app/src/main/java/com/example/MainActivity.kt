@@ -523,7 +523,288 @@ fun FridayScreen(
                             modifier = Modifier.padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Button(
-                                onClick = { listen() },
-                                shape = CircleShape,
-     
+                            
+Button(
+    onClick = { listen() },
+    modifier = Modifier.size(48.dp),
+    shape = CircleShape,
+    contentPadding = PaddingValues(0.dp),
+    colors = ButtonDefaults.buttonColors(
+        containerColor = PanelBlue
+    )
+) {
+    Text("🎙", fontSize = 21.sp)
+}
+
+Spacer(Modifier.width(7.dp))
+
+TextField(
+    value = input,
+    onValueChange = { input = it },
+    modifier = Modifier.weight(1f),
+    placeholder = {
+        Text("Message FRIDAY...", color = Muted)
+    },
+    maxLines = 4,
+    colors = TextFieldDefaults.colors(
+        focusedContainerColor = Color.Transparent,
+        unfocusedContainerColor = Color.Transparent,
+        focusedTextColor = White,
+        unfocusedTextColor = White,
+        cursorColor = Cyan,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent
+    )
+)
+
+Spacer(Modifier.width(5.dp))
+
+Button(
+    onClick = { sendMessage(input) },
+    enabled = input.isNotBlank() && !sending,
+    modifier = Modifier.size(48.dp),
+    shape = CircleShape,
+    contentPadding = PaddingValues(0.dp),
+    colors = ButtonDefaults.buttonColors(
+        containerColor = Blue
+    )
+) {
+    Text("➤", fontSize = 22.sp, color = White)
+}
+}
+}
+}
+
+"Tasks" -> {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp)
+    ) {
+        Text("YOUR TASKS", color = Cyan, fontSize = 24.sp)
+        Spacer(Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = taskInput,
+            onValueChange = { taskInput = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Add a task") },
+            singleLine = true
+        )
+
+        Button(
+            onClick = {
+                if (taskInput.isNotBlank()) {
+                    tasks.add(taskInput.trim())
+                    taskInput = ""
+                }
+            },
+            modifier = Modifier.padding(top = 10.dp)
+        ) {
+            Text("ADD TASK")
+        }
+
+        LazyColumn(
+            modifier = Modifier.padding(top = 16.dp)
+        ) {
+            items(tasks) { task ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = completedTasks.contains(task),
+                        onCheckedChange = { checked ->
+                            if (checked) completedTasks.add(task)
+                            else completedTasks.remove(task)
+                        }
+                    )
+                    Text(task, color = White)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = {
+                            tasks.remove(task)
+                            completedTasks.remove(task)
+                        }
+                    ) {
+                        Text("DELETE", color = Cyan)
+                    }
+                }
+            }
+        }
+    }
+}
+
+"Memory" -> {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp)
+    ) {
+        Text("FRIDAY MEMORY", color = Cyan, fontSize = 24.sp)
+        Spacer(Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = memoryInput,
+            onValueChange = { memoryInput = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("What should FRIDAY remember?") }
+        )
+
+        Button(
+            onClick = {
+                if (memoryInput.isNotBlank()) {
+                    memories.add(memoryInput.trim())
+                    memoryInput = ""
+                }
+            },
+            modifier = Modifier.padding(top = 10.dp)
+        ) {
+            Text("SAVE MEMORY")
+        }
+
+        LazyColumn(
+            modifier = Modifier.padding(top = 16.dp)
+        ) {
+            items(memories) { memory ->
+                Surface(
+                    color = Panel,
+                    shape = RoundedCornerShape(15.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            memory,
+                            color = White,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { memories.remove(memory) }
+                        ) {
+                            Text("DELETE", color = Cyan)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+"System" -> {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp)
+    ) {
+        Text("SYSTEM SETTINGS", color = Cyan, fontSize = 24.sp)
+
+        Spacer(Modifier.height(20.dp))
+
+        Text("Voice replies", color = White)
+        Switch(
+            checked = voiceEnabled,
+            onCheckedChange = { voiceEnabled = it }
+        )
+
+        Spacer(Modifier.height(15.dp))
+        Text("Speech speed: ${"%.2f".format(speechRate)}", color = White)
+        Slider(
+            value = speechRate,
+            onValueChange = { speechRate = it },
+            valueRange = 0.5f..2.0f
+        )
+
+        Spacer(Modifier.height(15.dp))
+        Text("Voice pitch: ${"%.2f".format(voicePitch)}", color = White)
+        Slider(
+            value = voicePitch,
+            onValueChange = { voicePitch = it },
+            valueRange = 0.5f..2.0f
+        )
+
+        Button(
+            onClick = {
+                speak(
+                    "Hello. I am FRIDAY. Systems are ready.",
+                    speechRate,
+                    voicePitch
+                )
+            }
+        ) {
+            Text("TEST VOICE")
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Text("Personality", color = Cyan)
+
+        listOf(
+            "Classic FRIDAY",
+            "Friendly",
+            "Professional"
+        ).forEach { option ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(
+                    selected = personality == option,
+                    onClick = { personality = option }
+                )
+                Text(option, color = White)
+            }
+        }
+
+        Spacer(Modifier.height(15.dp))
+        Text("How FRIDAY addresses you", color = Cyan)
+
+        OutlinedTextField(
+            value = address,
+            onValueChange = { address = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+    }
+}
+
+else -> {
+    Text("Welcome to FRIDAY", color = Cyan)
+}
+}
+
+Row(
+    modifier = Modifier
+        .fillMaxWidth()
+        .background(Panel)
+        .padding(vertical = 8.dp),
+    horizontalArrangement = Arrangement.SpaceEvenly
+) {
+    listOf("FRIDAY", "Tasks", "Memory", "System").forEach { tab ->
+        TextButton(onClick = { currentTab = tab }) {
+            Text(
+                tab,
+                color = if (currentTab == tab) Cyan else Muted,
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+}
+
+if (showHistory) {
+    AlertDialog(
+        onDismissRequest = { showHistory = false },
+        title = { Text("Conversation history") },
+        text = {
+            Text("Conversation history is not saved permanently yet.")
+        },
+        confirmButton = {
+            TextButton(onClick = { showHistory = false }) {
+                Text("CLOSE")
+            }
+        }
+    )
+}
+}
+}
+
