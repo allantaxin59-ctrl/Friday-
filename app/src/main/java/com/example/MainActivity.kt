@@ -1,4 +1,3 @@
-
 package com.example
 
 import android.os.Bundle
@@ -16,11 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ai.FridayAiEngine
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContent {
             FridayScreen()
         }
@@ -35,9 +35,16 @@ data class FridayMessage(
 @Composable
 fun FridayScreen() {
     var input by remember { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val ai = remember { FridayAiEngine() }
+
     val messages = remember {
         mutableStateListOf(
-            FridayMessage("Hello. I'm FRIDAY. How can I assist you?", false)
+            FridayMessage(
+                "Hello. I'm FRIDAY. How can I assist you?",
+                false
+            )
         )
     }
 
@@ -55,13 +62,13 @@ fun FridayScreen() {
                 .padding(16.dp)
         ) {
             Text(
-                text = "FRIDAY",
+                "FRIDAY",
                 color = Color(0xFF00D9FF),
                 fontSize = 30.sp
             )
 
             Text(
-                text = "PERSONAL AI ASSISTANT",
+                "PERSONAL AI ASSISTANT",
                 color = Color.LightGray,
                 fontSize = 11.sp
             )
@@ -75,8 +82,9 @@ fun FridayScreen() {
                 items(messages) { message ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (message.isUser)
-                            Arrangement.End else Arrangement.Start
+                        horizontalArrangement =
+                            if (message.isUser) Arrangement.End
+                            else Arrangement.Start
                     ) {
                         Surface(
                             color = if (message.isUser)
@@ -85,7 +93,7 @@ fun FridayScreen() {
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             Text(
-                                text = message.text,
+                                message.text,
                                 color = Color.White,
                                 modifier = Modifier.padding(14.dp)
                             )
@@ -94,30 +102,39 @@ fun FridayScreen() {
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (isSending) {
+                Text(
+                    "FRIDAY is thinking...",
+                    color = Color(0xFF00D9FF)
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
                     placeholder = { Text("Message FRIDAY...") },
-                    singleLine = true
+                    singleLine = true,
+                    enabled = !isSending
                 )
 
                 Spacer(Modifier.width(8.dp))
 
                 Button(
+                    enabled = input.isNotBlank() && !isSending,
                     onClick = {
-                        if (input.isNotBlank()) {
-                            messages.add(FridayMessage(input, true))
-                            messages.add(
-                                FridayMessage(
-                                    "Your message has been received. AI connection is being restored.",
-                                    false
-                                )
-                            )
-                            input = ""
+                        val question = input.trim()
+                        input = ""
+                        messages.add(FridayMessage(question, true))
+                        isSending = true
+
+                        scope.launch {
+                            val answer = ai.sendMessage(question)
+                            messages.add(FridayMessage(answer, false))
+                            isSending = false
                         }
                     }
                 ) {
@@ -127,3 +144,4 @@ fun FridayScreen() {
         }
     }
 }
+
