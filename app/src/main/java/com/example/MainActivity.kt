@@ -565,11 +565,12 @@ fun FridayScreen(
                 }
 
                 "Tasks" -> {
-                    Column(
+                    Column()
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .weight(1f)
                             .padding(20.dp)
-                    ) {
+                     {
                         Text(
                             "YOUR TASKS",
                             color = Cyan,
