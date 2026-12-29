@@ -22,8 +22,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -103,6 +102,7 @@ fun FridayScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ai = remember { FridayAiEngine() }
+    val chatState = rememberLazyListState()
 
     val preferences = remember {
         context.getSharedPreferences(
@@ -113,17 +113,16 @@ fun FridayScreen(
 
     var currentTab by remember { mutableStateOf("FRIDAY") }
     var input by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
+    var taskInput by remember { mutableStateOf("") }
+    var memoryInput by remember { mutableStateOf("") }
 
+    var sending by remember { mutableStateOf(false) }
     var voiceEnabled by remember { mutableStateOf(true) }
     var speechRate by remember { mutableFloatStateOf(1.19f) }
     var voicePitch by remember { mutableFloatStateOf(0.95f) }
     var personality by remember { mutableStateOf("Classic FRIDAY") }
     var address by remember { mutableStateOf("Sir") }
     var showHistory by remember { mutableStateOf(false) }
-
-    var taskInput by remember { mutableStateOf("") }
-    var memoryInput by remember { mutableStateOf("") }
 
     val tasks = remember {
         mutableStateListOf<String>().apply {
@@ -167,7 +166,7 @@ fun FridayScreen(
         )
     }
 
-    val chatState = rememberLazyListState()
+    // SAVE TASKS, MEMORIES AND COMPLETION STATUS
 
     LaunchedEffect(tasks.toList()) {
         preferences.edit()
@@ -187,6 +186,8 @@ fun FridayScreen(
             .apply()
     }
 
+    // SEND MESSAGE TO GEMINI
+
     fun sendMessage(message: String) {
         val question = message.trim()
 
@@ -204,13 +205,16 @@ fun FridayScreen(
                     "Professional" ->
                         "Be professional, precise and concise."
                     else ->
-                        "Act as FRIDAY, a capable, intelligent and helpful personal AI assistant."
+                        "Act as FRIDAY, an intelligent personal AI assistant."
                 }
 
                 val prompt = """
                     $instruction
                     Address the user as "$address" when appropriate.
-                    Give useful, clear and natural answers.
+                    Give clear, useful and natural answers.
+
+                    Remember these details:
+                    ${memories.joinToString("\n")}
 
                     User message:
                     $question
@@ -235,6 +239,8 @@ fun FridayScreen(
             }
         }
     }
+
+    // VOICE RECOGNITION
 
     val speechLauncher =
         rememberLauncherForActivityResult(
@@ -300,11 +306,10 @@ fun FridayScreen(
         }
 
     fun listen() {
-        val granted =
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO
-            ) == PackageManager.PERMISSION_GRANTED
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
 
         if (granted) {
             launchSpeechRecognition()
@@ -321,6 +326,8 @@ fun FridayScreen(
         }
     }
 
+    // MAIN INTERFACE
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Cyan,
@@ -336,133 +343,127 @@ fun FridayScreen(
                 .imePadding()
         ) {
 
-            // MAIN CONTENT AREA
-            when (currentTab) {
+            // SCREEN CONTENT AREA
 
-                // --------------------------------
-                // FRIDAY CHAT
-                // --------------------------------
-                "FRIDAY" -> {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                when (currentTab) {
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 17.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ReactorCore(size = 65)
+                    // FRIDAY CHAT
 
-                        Spacer(Modifier.width(13.dp))
-
+                    "FRIDAY" -> {
                         Column(
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxSize()
                         ) {
-                            Text(
-                                "F.R.I.D.A.Y.",
-                                color = Cyan,
-                                fontSize = 23.sp,
-                                letterSpacing = 3.sp,
-                                fontWeight = FontWeight.Light
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(15.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ReactorCore(60)
 
-                            Spacer(Modifier.height(5.dp))
+                                Spacer(Modifier.width(12.dp))
 
-                            StatusChip(
-                                if (sending) "PROCESSING RESPONSE"
-                                else "ALL SYSTEMS NOMINAL",
-                                if (sending) Cyan else Green
-                            )
-                        }
-
-                        TextButton(
-                            onClick = {
-                                messages.clear()
-                                messages.add(
-                                    FridayMessage(
-                                        "New conversation initiated. How can I help?",
-                                        false
+                                Column(
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        "F.R.I.D.A.Y.",
+                                        color = Cyan,
+                                        fontSize = 23.sp,
+                                        letterSpacing = 3.sp
                                     )
+
+                                    StatusChip(
+                                        if (sending) "PROCESSING"
+                                        else "ALL SYSTEMS NOMINAL",
+                                        if (sending) Cyan else Green
+                                    )
+                                }
+
+                                TextButton(
+                                    onClick = {
+                                        messages.clear()
+                                        messages.add(
+                                            FridayMessage(
+                                                "New conversation initiated. How can I help?",
+                                                false
+                                            )
+                                        )
+                                    }
+                                ) {
+                                    Text("＋", color = White, fontSize = 25.sp)
+                                }
+
+                                TextButton(
+                                    onClick = { showHistory = true }
+                                ) {
+                                    Text("◷", color = White, fontSize = 24.sp)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp)
+                                    .background(
+                                        Panel,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        Blue.copy(alpha = 0.4f),
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                TelemetryItem("CORE", "ONLINE")
+                                TelemetryItem(
+                                    "VOICE",
+                                    if (voiceEnabled) "ACTIVE" else "MUTED"
+                                )
+                                TelemetryItem(
+                                    "AI LINK",
+                                    if (sending) "BUSY" else "READY"
                                 )
                             }
-                        ) {
-                            Text("＋", color = White, fontSize = 27.sp)
-                        }
 
-                        TextButton(
-                            onClick = { showHistory = true }
-                        ) {
-                            Text("◷", color = White, fontSize = 25.sp)
-                        }
-                    }
+                            LazyColumn(
+                                state = chatState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 13.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(vertical = 15.dp)
+                            ) {
+                                items(
+                                    count = messages.size
+                                ) { index ->
+                                    val message = messages[index]
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 15.dp)
-                            .border(
-                                1.dp,
-                                Blue.copy(alpha = 0.35f),
-                                RoundedCornerShape(13.dp)
-                            )
-                            .background(
-                                Panel,
-                                RoundedCornerShape(13.dp)
-                            )
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        TelemetryItem("CORE", "ONLINE")
-                        TelemetryItem(
-                            "VOICE",
-                            if (voiceEnabled) "ACTIVE" else "MUTED"
-                        )
-                        TelemetryItem(
-                            "AI LINK",
-                            if (sending) "BUSY" else "READY"
-                        )
-                    }
-
-                    LazyColumn(
-                        state = chatState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(13.dp),
-                        contentPadding = PaddingValues(
-                            top = 17.dp,
-                            bottom = 15.dp
-                        )
-                    ) {
-                        items(count = messages.size) { index ->
-                            val message = messages[index]
-
-                            if (message.isUser) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.End
-                                ) {
                                     Surface(
-                                        color = PanelBlue,
-                                        shape = RoundedCornerShape(
-                                            topStart = 20.dp,
-                                            topEnd = 20.dp,
-                                            bottomStart = 20.dp,
-                                            bottomEnd = 5.dp
-                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = if (message.isUser) PanelBlue else Panel,
+                                        shape = RoundedCornerShape(17.dp),
                                         border = androidx.compose.foundation.BorderStroke(
                                             1.dp,
-                                            Blue
+                                            if (message.isUser) Blue
+                                            else Cyan.copy(alpha = 0.45f)
                                         )
                                     ) {
                                         Column(
-                                            modifier = Modifier
-                                                .widthIn(max = 330.dp)
-                                                .padding(15.dp)
+                                            modifier = Modifier.padding(14.dp)
                                         ) {
                                             Text(
-                                                "YOU",
-                                                color = Muted,
+                                                if (message.isUser) "YOU"
+                                                else "F.R.I.D.A.Y.",
+                                                color = if (message.isUser) Muted else Cyan,
                                                 fontSize = 10.sp,
                                                 letterSpacing = 2.sp
                                             )
@@ -472,163 +473,491 @@ fun FridayScreen(
                                             Text(
                                                 message.text,
                                                 color = White,
-                                                fontSize = 16.sp
+                                                fontSize = 15.sp,
+                                                lineHeight = 23.sp
+                                            )
+
+                                            if (!message.isUser) {
+                                                TextButton(
+                                                    onClick = {
+                                                        if (voiceEnabled) {
+                                                            speak(
+                                                                message.text,
+                                                                speechRate,
+                                                                voicePitch
+                                                            )
+                                                        }
+                                                    }
+                                                ) {
+                                                    Text("◖)) PLAY RESPONSE", color = Cyan)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (sending) {
+                                    item {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                color = Cyan,
+                                                strokeWidth = 2.dp
+                                            )
+
+                                            Spacer(Modifier.width(10.dp))
+
+                                            Text(
+                                                "FRIDAY is thinking...",
+                                                color = Cyan,
+                                                fontSize = 12.sp
                                             )
                                         }
                                     }
                                 }
-                            } else {
-                                Surface(
-                                    color = Panel,
-                                    shape = RoundedCornerShape(
-                                        topStart = 20.dp,
-                                        topEnd = 20.dp,
-                                        bottomStart = 5.dp,
-                                        bottomEnd = 20.dp
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Panel)
+                                    .padding(9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { listen() }) {
+                                    Text("🎙", fontSize = 22.sp)
+                                }
+
+                                OutlinedTextField(
+                                    value = input,
+                                    onValueChange = { input = it },
+                                    modifier = Modifier.weight(1f),
+                                    placeholder = {
+                                        Text("Message FRIDAY...", color = Muted)
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        imeAction = ImeAction.Send
                                     ),
-                                    border = androidx.compose.foundation.BorderStroke(
-                                        1.dp,
-                                        Cyan.copy(alpha = 0.55f)
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
+         
+                                    shape = RoundedCornerShape(25.dp)
+                                )
+
+                                IconButton(
+                                    onClick = { sendMessage(input) },
+                                    enabled = !sending
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(15.dp)
+                                    Text("➤", color = Cyan, fontSize = 25.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    // TASKS
+
+                    "Tasks" -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(18.dp)
+                        ) {
+                            ScreenHeading(
+                                "YOUR TASKS",
+                                "Personal task management"
+                            )
+
+                            Spacer(Modifier.height(18.dp))
+
+                            OutlinedTextField(
+                                value = taskInput,
+                                onValueChange = { taskInput = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("New task") },
+                                singleLine = true
+                            )
+
+                            Button(
+                                onClick = {
+                                    if (taskInput.isNotBlank()) {
+                                        tasks.add(taskInput.trim())
+                                        taskInput = ""
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp)
+                            ) {
+                                Text("＋ ADD TASK")
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+
+                            Text(
+                                "${tasks.count { it !in completedTasks }} tasks remaining",
+                                color = Cyan
+                            )
+
+                            LazyColumn(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            ) {
+                                items(tasks) { task ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 5.dp)
+                                            .background(
+                                                Panel,
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = completedTasks.contains(task),
+                                            onCheckedChange = { checked ->
+                                                if (checked) {
+                                                    if (!completedTasks.contains(task)) {
+                                                        completedTasks.add(task)
+                                                    }
+                                                } else {
+                                                    completedTasks.remove(task)
+                                                }
+                                            }
+                                        )
+
+                                        Text(
+                                            task,
+                                            color = if (completedTasks.contains(task)) Muted else White,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        TextButton(
+                                            onClick = {
+                                                tasks.remove(task)
+                                                completedTasks.remove(task)
+                                            }
+                                        ) {
+                                            Text("DELETE", color = Red)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // MEMORY
+
+                    "Memory" -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(18.dp)
+                        ) {
+                            ScreenHeading(
+                                "MEMORY CORE",
+                                "Information saved on this device"
+                            )
+
+                            Spacer(Modifier.height(18.dp))
+
+                            OutlinedTextField(
+                                value = memoryInput,
+                                onValueChange = { memoryInput = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = {
+                                    Text("What should FRIDAY remember?")
+                                }
+                            )
+
+                            Button(
+                                onClick = {
+                                    if (memoryInput.isNotBlank()) {
+                                        memories.add(memoryInput.trim())
+                                        memoryInput = ""
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp)
+                            ) {
+                                Text("＋ SAVE MEMORY")
+                            }
+
+                            Spacer(Modifier.height(15.dp))
+
+                            LazyColumn(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            ) {
+                                items(memories) { memory ->
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 5.dp),
+                                        color = Panel,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp,
+                                            Blue.copy(alpha = 0.4f)
+                                        )
                                     ) {
                                         Row(
+                                            modifier = Modifier.padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                "F.R.I.D.A.Y.",
-                                                color = Cyan,
-                                                fontSize = 11.sp,
-                                                letterSpacing = 2.sp,
+                                                memory,
+                                                color = White,
                                                 modifier = Modifier.weight(1f)
                                             )
 
                                             TextButton(
                                                 onClick = {
-                                                    speak(
-                                                        message.text,
-                                                        speechRate,
-                                                        voicePitch
-                                                    )
+                                                    memories.remove(memory)
                                                 }
                                             ) {
-                                                Text("◖))", color = Cyan)
+                                                Text("DELETE", color = Red)
                                             }
                                         }
-
-                                        Text(
-                                            message.text,
-                                            color = White,
-                                            fontSize = 16.sp,
-                                            lineHeight = 24.sp
-                                        )
                                     }
                                 }
                             }
                         }
+                    }
 
-                        if (sending) {
-                            item {
+                    // SYSTEM SETTINGS
+
+                    "System" -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(18.dp)
+                        ) {
+                            ScreenHeading(
+                                "SYSTEM CONTROL",
+                                "Configure your FRIDAY assistant"
+                            )
+
+                            Spacer(Modifier.height(18.dp))
+
+                            SettingsCard("VOICE SYSTEM") {
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(17.dp),
-                                        color = Cyan,
-                                        strokeWidth = 2.dp
+                                    Text(
+                                        "Voice responses",
+                                        color = White,
+                                        modifier = Modifier.weight(1f)
                                     )
 
-                                    Spacer(Modifier.width(10.dp))
-
-                                    Text(
-                                        "FRIDAY is thinking...",
-                                        color = Cyan,
-                                        fontSize = 12.sp
+                                    Switch(
+                                        checked = voiceEnabled,
+                                        onCheckedChange = {
+                                            voiceEnabled = it
+                                        }
                                     )
                                 }
-                            }
-                        }
-                    }
 
-                    //
-                    // --------------------------------
-                    // PERMANENT BOTTOM NAVIGATION
-                    // --------------------------------
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Panel)
-                            .border(
-                                1.dp,
-                                Blue.copy(alpha = 0.35f)
-                            )
-                            .navigationBarsPadding()
-                            .padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        listOf(
-                            "FRIDAY",
-                            "Tasks",
-                            "Memory",
-                            "System"
-                        ).forEach { tab ->
-                            TextButton(
-                                onClick = { currentTab = tab }
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                Text("Speech speed", color = White)
+
+                                Slider(
+                                    value = speechRate,
+                                    onValueChange = {
+                                        speechRate = it
+                                    },
+                                    valueRange = 0.6f..1.8f
+                                )
+
+                                Text(
+                                    "Speed: ${"%.2f".format(speechRate)}",
+                                    color = Muted
+                                )
+
+                                Spacer(Modifier.height(10.dp))
+
+                                Text("Voice pitch", color = White)
+
+                                Slider(
+                                    value = voicePitch,
+                                    onValueChange = {
+                                        voicePitch = it
+                                    },
+                                    valueRange = 0.6f..1.5f
+                                )
+
+                                Button(
+                                    onClick = {
+                                        speak(
+                                            "Hello. I am FRIDAY. Voice systems are operational.",
+                                            speechRate,
+                                            voicePitch
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        when (tab) {
-                                            "FRIDAY" -> "✦"
-                                            "Tasks" -> "✓"
-                                            "Memory" -> "◈"
-                                            else -> "⚙"
-                                        },
-                                        color = if (currentTab == tab) Cyan else Muted,
-                                        fontSize = 19.sp
-                                    )
-
-                                    Text(
-                                        tab,
-                                        color = if (currentTab == tab) Cyan else Muted,
-                                        fontSize = 10.sp
-                                    )
+                                    Text("TEST VOICE")
                                 }
                             }
+
+                            Spacer(Modifier.height(14.dp))
+
+                            SettingsCard("PERSONALITY") {
+                                listOf(
+                                    "Classic FRIDAY",
+                                    "Friendly",
+                                    "Professional"
+                                ).forEach { option ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = personality == option,
+                                            onClick = {
+                                                personality = option
+                                            }
+                                        )
+
+                                        Text(option, color = White)
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(14.dp))
+
+                            SettingsCard("USER PREFERENCES") {
+                                OutlinedTextField(
+                                    value = address,
+                                    onValueChange = {
+                                        address = it
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = {
+                                        Text("How should FRIDAY address you?")
+                                    },
+                                    singleLine = true
+                                )
+                            }
+
+                            Spacer(Modifier.height(14.dp))
+
+                            SettingsCard("ABOUT FRIDAY") {
+                                Text(
+                                    "F.R.I.D.A.Y.",
+                                    color = Cyan,
+                                    fontSize = 21.sp
+                                )
+
+                                Text(
+                                    "Personal AI assistant",
+                                    color = White
+                                )
+
+                                Text(
+                                    "Gemini AI • Voice • Text • Tasks • Memory",
+                                    color = Muted,
+                                    fontSize = 12.sp
+                                )
+                            }
+
+                            Spacer(Modifier.height(15.dp))
                         }
                     }
-                }
 
-                if (showHistory) {
-                    AlertDialog(
-                        onDismissRequest = { showHistory = false },
-                        title = { Text("Conversation history") },
-                        text = {
-                            Text(
-                                "Messages in this conversation are currently held in memory. Permanent chat history has not been connected yet."
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(
-                                onClick = { showHistory = false }
-                            ) {
-                                Text("CLOSE")
-                            }
-                        }
-                    )
+                    else -> {
+                        Text(
+                            "FRIDAY SYSTEM READY",
+                            color = Cyan,
+                            modifier = Modifier.padding(20.dp)
+                        )
+                    }
                 }
             }
+
+            // PERMANENT BOTTOM NAVIGATION
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Panel)
+                    .border(
+                        1.dp,
+                        Blue.copy(alpha = 0.35f)
+                    )
+                    .navigationBarsPadding()
+                    .padding(vertical = 5.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                listOf(
+                    "FRIDAY",
+                    "Tasks",
+                    "Memory",
+                    "System"
+                ).forEach { tab ->
+                    TextButton(
+                        onClick = { currentTab = tab }
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                when (tab) {
+                                    "FRIDAY" -> "✦"
+                                    "Tasks" -> "✓"
+                                    "Memory" -> "◈"
+                                    else -> "⚙"
+                                },
+                                color = if (currentTab == tab) Cyan else Muted,
+                                fontSize = 19.sp
+                            )
+
+                            Text(
+                                tab,
+                                color = if (currentTab == tab) Cyan else Muted,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // HISTORY DIALOG
+
+        if (showHistory) {
+            AlertDialog(
+                onDismissRequest = {
+                    showHistory = false
+                },
+                title = {
+                    Text("Conversation history")
+                },
+                text = {
+                    Text(
+                        "Messages in this conversation are currently held in memory. Permanent chat history has not been connected yet."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showHistory = false
+                        }
+                    ) {
+                        Text("CLOSE")
+                    }
+                }
+            )
         }
     }
 }
 
-// --------------------------------
 // REUSABLE UI COMPONENTS
-// --------------------------------
 
 @Composable
 private fun ReactorCore(size: Int) {
@@ -739,38 +1068,15 @@ private fun SettingsCard(
                 color = Cyan,
                 fontSize = 11.sp,
                 letterSpacing = 1.5.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            content()
-        }
-    }
-}
-
-@Composable
-private fun TelemetryItem(
-    label: String,
-    value: String
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            label,
-            color = Muted,
-            fontSize = 9.sp,
-            letterSpacing = 1.sp
+                     fontWeight = FontWeight.Bold
         )
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
             value,
-            color = Cyan,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold
+            color = White,
+            fontSize = 14.sp
         )
     }
-}
+    }
