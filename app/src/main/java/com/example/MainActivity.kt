@@ -1045,7 +1045,6 @@ private fun ScreenHeading(
         )
     }
 }
-
 @Composable
 private fun SettingsCard(
     title: String,
@@ -1061,6 +1060,27 @@ private fun SettingsCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
+            modifier = Modifier.padding(15.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun TelemetryItem(
+    title: String,
+    value: String
+) {
+    Surface(
+        color = Panel,
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            Blue.copy(alpha = 0.3f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
             modifier = Modifier.padding(15.dp)
         ) {
             Text(
@@ -1068,15 +1088,16 @@ private fun SettingsCard(
                 color = Cyan,
                 fontSize = 11.sp,
                 letterSpacing = 1.5.sp,
-                     fontWeight = FontWeight.Bold
-        )
+                fontWeight = FontWeight.Bold
+            )
 
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-        Text(
-            value,
-            color = White,
-            fontSize = 14.sp
-        )
+            Text(
+                value,
+                color = White,
+                fontSize = 14.sp
+            )
+        }
     }
-    }
+}
